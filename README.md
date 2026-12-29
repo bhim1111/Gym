@@ -63,11 +63,19 @@ The rules live in `backend/gym/api/permissions.py` and on each view in `views.py
 4. Back up daily: `pg_dump -Fc gym_dashboard > gym.dump`
 5. Point an uptime monitor at `/api/health/`.
 
+### A free demo on Render
+
+`render.yaml` describes the site and its database. In Render choose New > Blueprint, pick this
+repository, and enter an email and password: they become the sign-in for a gym with sample data.
+The free database is deleted after about 30 days, so do not keep real records there.
+
+For a real gym leave `DEMO_EMAIL` and `DEMO_PASSWORD` unset and use `create_gym`.
+
 ## Change the code
 
 - Tests: `python backend/manage.py test gym`
 - Screens: needs Node 20.19 or newer. `npm install`, then `npm run dev` (with Django
-  running), and `npm run build` to update `dist/index.html`, which Django serves.
+  running), and `npm run build` to update `dist/index.html`, which Django serves. Commit that file too.
 - Models: `backend/gym/models.py`. Dashboard figures: `stats.py`. Payment, payroll and stock rules: `services.py`.
 - Colours and font: `src/index.css`. Product name on the sign-in page: `src/data/mockData.js`.
 - Opened directly as a file, `dist/index.html` shows a sample dashboard only.

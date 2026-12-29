@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 import os
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
@@ -40,12 +41,19 @@ if not SECRET_KEY:
 
 ALLOWED_HOSTS = env_list("ALLOWED_HOSTS")
 CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
+BEHIND_PROXY = env_flag("BEHIND_PROXY")
+
+# Render sets this to the service's own address and always sits in front as a proxy.
+if render_host := os.environ.get("RENDER_EXTERNAL_HOSTNAME"):
+    ALLOWED_HOSTS.append(render_host)
+    CSRF_TRUSTED_ORIGINS.append(f"https://{render_host}")
+    BEHIND_PROXY = True
 
 if not DEBUG:
     SECURE_SSL_REDIRECT = env_flag("HTTPS", True)
     SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = env_flag("HTTPS", True)
     SECURE_HSTS_SECONDS = int(os.environ.get("HSTS_SECONDS", "3600"))
-    if env_flag("BEHIND_PROXY"):
+    if BEHIND_PROXY:
         SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 SESSION_COOKIE_AGE = 60 * 60 * 12
@@ -111,6 +119,16 @@ DATABASES = {
     }
 }
 
+# Hosting platforms give one address instead: postgresql://user:password@host:port/name
+if database_url := os.environ.get("DATABASE_URL", "").strip():
+    url = urlsplit(database_url)
+    if url.scheme not in {"postgres", "postgresql"}:
+        raise ImproperlyConfigured("DATABASE_URL must start with postgresql://")
+    DATABASES["default"].update(
+        NAME=url.path.lstrip("/"), USER=unquote(url.username or ""), PASSWORD=unquote(url.password or ""),
+        HOST=url.hostname or "", PORT=str(url.port or 5432),
+    )
+
 
 # Password validation
 # https://docs.djangoproject.com/en/5.2/ref/settings/#auth-password-validators
@@ -161,6 +179,6 @@ REST_FRAMEWORK = {
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "DEFAULT_PAGINATION_CLASS": "gym.api.base.Pages",
     "DEFAULT_THROTTLE_RATES": {"login": "10/min"},
-    "NUM_PROXIES": 1 if env_flag("BEHIND_PROXY") else 0,
+    "NUM_PROXIES": 1 if BEHIND_PROXY else 0,
     "EXCEPTION_HANDLER": "gym.api.base.handle_error",
 }
