@@ -1,6 +1,7 @@
 """Fills a new demo site: sample data and one login, taken from DEMO_EMAIL and DEMO_PASSWORD.
 
-Runs on every deploy. It does nothing without those variables and never changes what already exists.
+Runs on every deploy, and does nothing without those variables. The demo login always follows them,
+so changing DEMO_PASSWORD and deploying again is how a forgotten password is reset.
 """
 import os
 
@@ -33,20 +34,24 @@ class Command(BaseCommand):
         demo = Gym.objects.filter(demo_date__isnull=False).first()
         if demo and not demo.personaltrainings.exists():  # a demo made before personal training existed
             seed_demo.Command().add_personal_training(demo)
-        if User.objects.exists():
-            self.stdout.write("A login already exists, so none was added.")
-            return
         gym = Gym.objects.filter(demo_date__isnull=False).first()
         if not gym:
             raise CommandError("This site has a real gym. Use create_gym to add its owner.")
-        user = User(username=email, email=email, first_name="Demo", last_name="Owner")
+        user = User.objects.filter(username__iexact=email).first()
+        if user and not Staff.objects.filter(user=user, gym=gym).exists():
+            raise CommandError("This email belongs to a login outside the demo, so it was not changed.")
+        if user and user.is_active and user.check_password(password):
+            self.stdout.write("The demo login is already up to date.")
+            return
+        user = user or User(username=email, email=email, first_name="Demo", last_name="Owner")
         try:
             validate_email(email)
             validate_password(password, user)
         except ValidationError as error:
             raise CommandError(f"Change DEMO_EMAIL or DEMO_PASSWORD: {' '.join(error.messages)}")
         user.set_password(password)
+        user.is_active = True
         user.save()
         # An owner of the demo gym only, not a vendor account, because the site is public.
-        Staff.objects.create(gym=gym, user=user, role=Staff.Role.OWNER)
-        self.stdout.write(f"Sign in with {email}.")
+        Staff.objects.get_or_create(user=user, defaults={"gym": gym, "role": Staff.Role.OWNER})
+        self.stdout.write("The demo login now matches DEMO_EMAIL and DEMO_PASSWORD.")
