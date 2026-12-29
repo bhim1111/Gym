@@ -5,7 +5,7 @@ so changing DEMO_PASSWORD and deploying again is how a forgotten password is res
 """
 import os
 
-from django.contrib.auth import get_user_model
+from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
@@ -25,7 +25,8 @@ class Command(BaseCommand):
     @transaction.atomic
     def handle(self, *args, **options):
         email = os.environ.get("DEMO_EMAIL", "").strip().lower()
-        password = os.environ.get("DEMO_PASSWORD", "")
+        # A space or line break after a pasted value cannot be seen, and nobody types it when signing in.
+        password = os.environ.get("DEMO_PASSWORD", "").strip()
         if not email or not password:
             self.stdout.write("DEMO_EMAIL and DEMO_PASSWORD are not set, so no demo was made.")
             return
@@ -43,9 +44,10 @@ class Command(BaseCommand):
         if user and user.is_active and user.check_password(password):
             self.stdout.write("The demo login is already up to date.")
             return
-        user = user or User(username=email, email=email, first_name="Demo", last_name="Owner")
+        is_email = "@" in email
+        user = user or User(username=email, email=email if is_email else "", first_name="Demo", last_name="Owner")
         try:
-            validate_email(email)
+            (validate_email if is_email else User.username_validator)(email)
             validate_password(password, user)
         except ValidationError as error:
             raise CommandError(f"Change DEMO_EMAIL or DEMO_PASSWORD: {' '.join(error.messages)}")
@@ -54,4 +56,6 @@ class Command(BaseCommand):
         user.save()
         # An owner of the demo gym only, not a vendor account, because the site is public.
         Staff.objects.get_or_create(user=user, defaults={"gym": gym, "role": Staff.Role.OWNER})
+        if authenticate(username=email, password=password) is None:
+            raise CommandError("The demo login was saved but does not work.")
         self.stdout.write("The demo login now matches DEMO_EMAIL and DEMO_PASSWORD.")

@@ -1,4 +1,5 @@
 import csv
+import os
 from datetime import date, timedelta
 
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
@@ -746,4 +747,5 @@ class HealthView(APIView):
     def get(self, request):
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1")
-        return Response({"status": "ok"})
+        # The version shows which commit a hosting platform is running.
+        return Response({"status": "ok", "version": os.environ.get("RENDER_GIT_COMMIT", "")[:7]})
