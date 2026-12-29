@@ -1,0 +1,64 @@
+@import 'tailwindcss';
+
+@font-face {
+  font-family: 'Open Sans Variable';
+  font-style: normal;
+  font-weight: 300 800;
+  font-display: swap;
+  src: url('@fontsource-variable/open-sans/files/open-sans-latin-wght-normal.woff2') format('woff2');
+}
+
+/* Design tokens: change the look here. Chart code reads the same variables. */
+@theme {
+  --font-sans: 'Open Sans Variable', 'Open Sans', system-ui, sans-serif;
+
+  --color-page: #1a1b1f;
+  --color-card: #23252f;
+  --color-raised: #2e313d;
+  --color-line: #393c49;
+  --color-muted: #9a9ca5;
+
+  --color-accent: #f26b2c;
+  --color-accent-hover: #ff8248;
+  --color-on-accent: #1a1b1f; /* white on the orange is only 3:1, below AA */
+
+  --color-chart-orange: #f26b2c;
+  --color-chart-pink: #f2a7b0;
+  --color-chart-green: #34a853;
+  --color-chart-yellow: #e3b93c;
+  --color-chart-blue: #2449a8;
+  --color-chart-blue-edge: #7f9bea; /* outline that lifts the blue off the card */
+
+  --color-up: #5fd07e;
+
+  --radius-card: 12px;
+  --default-transition-duration: 200ms;
+}
+
+@layer base {
+  html { color-scheme: dark; }
+  body { @apply bg-page font-sans text-white antialiased; }
+  button, a { @apply cursor-pointer; }
+  :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  /* Recharts focuses its wrapper for arrow-key browsing. */
+  .recharts-surface:focus:not(:focus-visible) { outline: none; }
+}
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+}
+.fade-up { animation: fade-up 200ms ease-out; }
+
+@keyframes gauge-in {
+  from { stroke-dasharray: 0 100; }
+}
+.gauge-fill { animation: gauge-in 700ms ease-out; transition: stroke-dasharray 400ms ease-out; }
+
+@keyframes grow-x {
+  from { transform: scaleX(0); }
+}
+.grow-x { animation: grow-x 600ms ease-out; transform-origin: left; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
