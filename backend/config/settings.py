@@ -12,7 +12,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 import os
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
@@ -127,6 +127,9 @@ if database_url := os.environ.get("DATABASE_URL", "").strip():
     DATABASES["default"].update(
         NAME=url.path.lstrip("/"), USER=unquote(url.username or ""), PASSWORD=unquote(url.password or ""),
         HOST=url.hostname or "", PORT=str(url.port or 5432),
+        OPTIONS=dict(parse_qsl(url.query)),  # such as sslmode=require
+        # A pooled address cannot keep a cursor open between queries.
+        DISABLE_SERVER_SIDE_CURSORS="-pooler" in (url.hostname or ""),
     )
 
 

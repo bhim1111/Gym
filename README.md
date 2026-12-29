@@ -65,9 +65,9 @@ The rules live in `backend/gym/api/permissions.py` and on each view in `views.py
 
 ### A free demo on Render
 
-`render.yaml` describes the site and its database. In Render choose New > Blueprint, pick this
-repository, and enter an email and password: they become the sign-in for a gym with sample data.
-The free database is deleted after about 30 days, so do not keep real records there.
+Make a free PostgreSQL database at https://neon.tech and copy its address. In Render choose
+New > Blueprint and pick this repository, which holds `render.yaml`. Enter the address, an email
+and a password: the last two become the sign-in for a gym with sample data. Do not keep real records there.
 
 For a real gym leave `DEMO_EMAIL` and `DEMO_PASSWORD` unset and use `create_gym`.
 
