@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
+import { Logo } from '../layout/Logo.jsx'
 import { useSession } from '../../data/Session.jsx'
 
 /* One paper form: opens the print window, then calls onClose. Empty values print as a line to write on.
@@ -15,6 +16,7 @@ export function PrintSheet({ title, number, sections, declaration, signatures, o
     <div className="print-sheet">
       <header>
         <div>
+          <Logo className="logo" />
           <p className="gym">{gym.name}</p>
           <p>{[gym.tagline, gym.address, gym.phone, gym.email].filter(Boolean).join(' · ')}</p>
         </div>

@@ -96,7 +96,11 @@ export function Sidebar({ page, onNavigate, open, onClose, notify, onLogOut }) {
         className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col overflow-y-auto bg-card md:visible md:w-20 md:translate-x-0 xl:w-60 ${open ? 'transition-[translate]' : 'invisible -translate-x-full transition-[translate,visibility]'}`}
       >
         <div className="flex items-center justify-between px-5 py-6">
-          <Logo compact name={gym.name} tagline={gym.tagline} />
+          <div className="min-w-0 md:mx-auto xl:mx-0">
+            <Logo className="w-36 text-brand md:hidden xl:block" />
+            <Logo mark className="hidden w-11 text-brand md:block xl:hidden" />
+            <p className="mt-2 truncate text-xs text-muted md:sr-only xl:not-sr-only">{[gym.name, gym.tagline].filter(Boolean).join(', ')}</p>
+          </div>
           <IconButton label="Close menu" onClick={onClose} className="md:hidden">
             <X size={20} strokeWidth={1.75} aria-hidden="true" />
           </IconButton>

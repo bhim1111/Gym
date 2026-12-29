@@ -18,6 +18,8 @@
   --color-line: #393c49;
   --color-muted: #9a9ca5;
 
+  --color-brand: #ed1c24; /* the logo's red */
+
   --color-accent: #f26b2c;
   --color-accent-hover: #ff8248;
   --color-on-accent: #1a1b1f; /* white on the orange is only 3:1, below AA */
@@ -43,6 +45,24 @@
   /* Recharts focuses its wrapper for arrow-key browsing. */
   .recharts-surface:focus:not(:focus-visible) { outline: none; }
 }
+
+/* The sign-in page wears the logo's red and white. Its parts read the same tokens as the rest of the app. */
+.brand-theme {
+  color-scheme: light;
+  color: #1a1b1f;
+  --color-white: #1a1b1f; /* text */
+  --color-page: #fff;
+  --color-card: #fff;
+  --color-raised: #f4f4f6;
+  --color-line: #8a8c95;
+  --color-muted: #5c5e67;
+  --color-accent: #d9141c; /* the logo's red, a step darker so white text on it is readable */
+  --color-accent-hover: #b80f16;
+  --color-on-accent: #fff;
+  --color-chart-pink: #b3121a;
+  --color-chart-yellow: #7a5a00;
+}
+.brand-theme :focus-visible { outline-color: #1a1b1f; }
 
 @keyframes fade-up {
   from { opacity: 0; transform: translateY(6px); }
@@ -72,6 +92,7 @@
   #root, dialog { display: none !important; }
   .print-sheet { display: block; font-size: 10.5pt; line-height: 1.4; }
   .print-sheet header { display: flex; justify-content: space-between; gap: 10mm; border-bottom: 2pt solid #000; padding-bottom: 4mm; }
+  .print-sheet .logo { width: 42mm; margin-bottom: 2mm; color: #d9141c; print-color-adjust: exact; }
   .print-sheet .title { text-align: right; white-space: nowrap; }
   .print-sheet .gym { font-size: 15pt; font-weight: 800; }
   .print-sheet h2 { margin: 6mm 0 2mm; font-size: 11.5pt; font-weight: 700; }

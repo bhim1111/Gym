@@ -5,6 +5,9 @@ import { Card, CardHeader } from '../ui/Card.jsx'
 // Bubble centres, in data order. Radius uses the square root, so area matches visits.
 const centres = [[222, 84], [196, 172], [54, 170], [116, 188], [112, 98]]
 const largest = 63
+const view = { x: 8, y: 26, width: 272, height: 212 }
+// Keeps a whole bubble, with its outline, inside the drawing.
+const inside = (centre, r, from, size) => Math.min(Math.max(centre, from + r + 1), from + size - r - 1)
 
 export function MemberActivity() {
   const { attendance, visitors: total } = useDashboard()
@@ -17,10 +20,12 @@ export function MemberActivity() {
     <Card aria-labelledby="activity-title" className="flex flex-col">
       <CardHeader id="activity-title" title="Member Activity" subtitle="Check-ins today by time slot" />
       <div className="flex flex-1 flex-col items-center justify-between gap-4 sm:flex-row sm:justify-center sm:gap-10 xl:flex-col xl:justify-between xl:gap-4">
-        <svg viewBox="8 26 272 212" className="w-full max-w-68" aria-hidden="true">
+        <svg viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`} className="w-full max-w-68" aria-hidden="true">
           {attendance.map((a, i) => {
-            const [x, y] = centres[i]
             if (!a.visits) return null
+            const r = radius(a.visits)
+            const x = inside(centres[i][0], r, view.x, view.width)
+            const y = inside(centres[i][1], r, view.y, view.height)
             return (
               <g
                 key={a.slot}
@@ -29,7 +34,7 @@ export function MemberActivity() {
                 className="transition-opacity"
                 opacity={active === null || active === i ? 1 : 0.35}
               >
-                <circle cx={x} cy={y} r={radius(a.visits)} fill={a.color} fillOpacity="0.94" stroke={a.edge ?? 'var(--color-card)'} strokeWidth="2" />
+                <circle cx={x} cy={y} r={r} fill={a.color} fillOpacity="0.94" stroke={a.edge ?? 'var(--color-card)'} strokeWidth="2" />
                 <text x={x} y={y + 7} textAnchor="middle" fill={a.ink} fontSize="20" fontWeight="800">{a.visits}</text>
               </g>
             )
