@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
-import { CircleCheck, CircleSlash, Clock, CreditCard, Download, History, LogIn, RotateCcw, TriangleAlert, UserX } from 'lucide-react'
+import { CircleCheck, CircleSlash, Clock, CreditCard, Download, History, LogIn, Printer, RotateCcw, TriangleAlert, UserX } from 'lucide-react'
 import { useSession } from '../../data/Session.jsx'
 import { api } from '../../lib/api.js'
 import { day, moment } from '../../lib/format.js'
+import { Button } from '../ui/Button.jsx'
 import { Confirm, ErrorNote, Modal } from '../ui/Modal.jsx'
 import { column, PageTitle, Records, RowButton } from '../ui/Records.jsx'
+import { MemberForm, MemberSheet } from './MemberForm.jsx'
 import { PaymentForm } from './PaymentForm.jsx'
 
 const STATUS = {
@@ -19,20 +21,10 @@ function Status({ value }) {
   return <span className={`inline-flex items-center gap-1.5 whitespace-nowrap font-semibold ${color}`}><Icon size={16} strokeWidth={2} aria-hidden="true" />{label}</span>
 }
 
-const fields = (record) => [
-  { name: 'name', label: 'Full name', required: true, full: true, maxLength: 120 },
-  { name: 'phone', label: 'Phone', type: 'tel', maxLength: 30 },
-  { name: 'email', label: 'Email', type: 'email' },
-  { name: 'plan', label: 'Plan', type: 'select', from: 'plans', required: true },
-  { name: 'joined_on', label: 'Joined on', type: 'date', required: Boolean(record), omitEmpty: true, help: record ? undefined : 'Empty means today.' },
-  { name: 'workout', label: 'Workout routine', type: 'select', from: 'workouts' },
-  { name: 'diet', label: 'Diet chart', type: 'select', from: 'diets' },
-  { name: 'notes', label: 'Notes', type: 'textarea', rows: 3, full: true },
-]
-
 function MemberHistory({ member, onClose }) {
   const { money, gym } = useSession()
   const [state, setState] = useState({})
+  const [printing, setPrinting] = useState(false)
   useEffect(() => {
     api(`members/${member.id}/history/`).then((data) => setState({ data }), (e) => setState({ error: e.message }))
   }, [member.id])
@@ -45,7 +37,14 @@ function MemberHistory({ member, onClose }) {
   )
   return (
     <Modal title={member.name} onClose={onClose}>
-      <p className="text-sm text-muted">{member.plan_name} member since {day(member.joined_on)}. Paid until {day(member.paid_until)}.</p>
+      <p className="text-sm text-muted">{member.plan_name} member since {day(member.joined_on)}. {member.paid_until ? `Paid until ${day(member.paid_until)}.` : 'Nothing paid yet.'}</p>
+      <dl className="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+        {[['Phone', member.phone], ['Emergency contact', [member.emergency_name, member.emergency_phone].filter(Boolean).join(', ')], ['Goal', member.goal], ['Health', member.health_notes]].filter(([, value]) => value).map(([label, value]) => (
+          <div key={label}><dt className="text-muted">{label}</dt><dd className="mt-0.5 break-words font-semibold">{value}</dd></div>
+        ))}
+      </dl>
+      <Button quiet className="mt-4" onClick={() => setPrinting(true)}><Printer size={18} strokeWidth={1.75} aria-hidden="true" />Print membership form</Button>
+      {printing && <MemberSheet member={member} onClose={() => setPrinting(false)} />}
       <ErrorNote>{error}</ErrorNote>
       {!data && !error && <p role="status" className="py-6 text-muted">Loading…</p>}
       {data && (
@@ -55,6 +54,7 @@ function MemberHistory({ member, onClose }) {
               <span>Invoice {p.invoice_number}, {day(p.paid_on)}{p.voided_at && ' (void)'}</span><strong>{money.full(p.amount)}</strong>
             </li>
           )), 'No payments yet.')}
+          {data.personal_training?.length > 0 && block('Personal training', data.personal_training.map((p) => <li key={p.id} className="py-2">{p.session_days.length} of {p.sessions} sessions with {p.trainer_name}, until {day(p.ends_on)}</li>))}
           {block('Recent visits', data.visits.map((v) => <li key={v} className="py-2">{moment(v, gym.timezone)}</li>), 'No visits yet.')}
           {block('Batches', data.batches.map((b) => <li key={b} className="py-2">{b}</li>), 'Not in a batch.')}
         </>
@@ -89,12 +89,14 @@ export function MembersPage({ notify, params }) {
       <Records
         path="members"
         noun="Member"
-        addLabel="Add member"
+        addLabel="New membership"
+        startOpen={params.action === 'add'}
+        form={(props) => <MemberForm {...props} notify={notify} />}
+        tools={desk && <Button quiet onClick={() => setDialog({ kind: 'print' })}><Printer size={18} strokeWidth={1.75} aria-hidden="true" />Print blank form</Button>}
         notify={notify}
         canWrite={desk}
         initial={{ status: params.status ?? 'current', search: params.search ?? '' }}
         filters={[{ name: 'status', label: 'Status', all: 'All members', options: [['current', 'Current'], ['active', 'Active'], ['due', 'Due soon'], ['overdue', 'Overdue'], ['left', 'Ended']] }]}
-        fields={fields}
         columns={[
           column('Name', (m) => m.name),
           column('Contact', (m) => <span className="break-all">{m.phone || m.email || '–'}</span>),
@@ -107,7 +109,7 @@ export function MembersPage({ notify, params }) {
           <>
             {desk && m.status !== 'left' && <RowButton icon={LogIn} label={`Check in ${m.name}`} onClick={() => checkIn(m, reload)} />}
             {desk && m.status !== 'left' && <RowButton icon={CreditCard} label={`Take payment from ${m.name}`} onClick={() => setDialog({ kind: 'pay', member: m, reload })} />}
-            <RowButton icon={History} label={`History of ${m.name}`} onClick={() => setDialog({ kind: 'history', member: m })} />
+            <RowButton icon={History} label={`Details of ${m.name}`} onClick={() => setDialog({ kind: 'history', member: m })} />
             {desk && (m.status === 'left'
               ? <RowButton icon={RotateCcw} label={`Reactivate ${m.name}`} onClick={() => act(m, 'reactivate', `${m.name} is active again.`, reload).catch((e) => notify(e.message))} />
               : <RowButton icon={UserX} label={`End membership of ${m.name}`} onClick={() => setDialog({ kind: 'end', member: m, reload })} />)}
@@ -115,6 +117,7 @@ export function MembersPage({ notify, params }) {
         )}
       />
       {dialog?.kind === 'pay' && <PaymentForm member={dialog.member} onClose={close} onDone={(text) => { close(); notify(text); dialog.reload() }} />}
+      {dialog?.kind === 'print' && <MemberSheet onClose={close} />}
       {dialog?.kind === 'history' && <MemberHistory member={dialog.member} onClose={close} />}
       {dialog?.kind === 'end' && (
         <Confirm

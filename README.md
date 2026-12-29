@@ -36,7 +36,8 @@ after it) or untick "is active" to block sign-in. A demo gym has a fixed "demo d
 | Members, check-ins, batch places | change | change | change | view |
 | Batches | change | change | view | view |
 | Workouts, diets | change | change | view | change |
-| Take payments | yes | yes | yes | no |
+| Take payments, sell personal training | yes | yes | yes | no |
+| Mark a training session as done | yes | yes | yes | yes |
 | Sell products | yes | yes | yes | no |
 | Products, stock, equipment | change | change | view | no |
 | Employees, attendance, leave, payroll | change | change | no | no |

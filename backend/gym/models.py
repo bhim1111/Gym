@@ -180,9 +180,21 @@ class DietChart(GymOwned):
 
 
 class Member(GymOwned):
+    class Gender(models.TextChoices):
+        FEMALE = "female", "Female"
+        MALE = "male", "Male"
+        OTHER = "other", "Other"
+
     name = models.CharField(max_length=120)
     email = models.EmailField(blank=True)
     phone = models.CharField(max_length=30, blank=True)
+    gender = models.CharField(max_length=10, choices=Gender.choices, blank=True)
+    date_of_birth = models.DateField(null=True, blank=True)
+    address = models.CharField(max_length=200, blank=True)
+    emergency_name = models.CharField(max_length=120, blank=True)
+    emergency_phone = models.CharField(max_length=30, blank=True)
+    goal = models.CharField(max_length=120, blank=True)
+    health_notes = models.TextField(blank=True, help_text="Injuries, conditions or medicine a trainer should know about.")
     plan = models.ForeignKey(Plan, on_delete=models.PROTECT, related_name="members")
     joined_on = models.DateField(db_index=True)
     left_on = models.DateField(null=True, blank=True, db_index=True, help_text="Leave empty while the member is active.")
@@ -267,6 +279,57 @@ class Payment(GymOwned):
 
     def __str__(self):
         return f"Invoice {self.invoice_number}, {self.amount}"
+
+
+class PersonalTraining(GymOwned):
+    """A paid package of one-to-one sessions with a trainer."""
+
+    class Level(models.TextChoices):
+        BEGINNER = "beginner", "Beginner"
+        INTERMEDIATE = "intermediate", "Intermediate"
+        ADVANCED = "advanced", "Advanced"
+
+    member = models.ForeignKey(Member, on_delete=models.PROTECT, related_name="personal_training")
+    trainer = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="personal_training")
+    receipt_number = models.PositiveIntegerField(help_text="Shares one number series with membership invoices.")
+    goal = models.CharField(max_length=120, blank=True)
+    level = models.CharField(max_length=12, choices=Level.choices, default=Level.BEGINNER)
+    preferred_time = models.CharField(max_length=60, blank=True)
+    sessions = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(200)])
+    starts_on = models.DateField()
+    ends_on = models.DateField()
+    amount = models.DecimalField(**money)
+    method = models.CharField(max_length=10, choices=Payment.Method.choices, default=Payment.Method.CASH)
+    paid_on = models.DateField(db_index=True)
+    note = models.CharField(max_length=200, blank=True)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-paid_on", "-id"]
+        verbose_name = verbose_name_plural = "personal training"
+        constraints = [
+            models.UniqueConstraint(fields=["gym", "receipt_number"], name="one_pt_per_receipt"),
+            models.CheckConstraint(
+                condition=Q(ends_on__gte=F("starts_on")), name="pt_ends_after_start",
+                violation_error_message="The last day cannot be before the first day.",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.sessions} sessions for {self.member}"
+
+
+class TrainingSession(models.Model):
+    package = models.ForeignKey(PersonalTraining, on_delete=models.CASCADE, related_name="done")
+    day = models.DateField()
+
+    class Meta:
+        ordering = ["day"]
+        constraints = [models.UniqueConstraint(fields=["package", "day"], name="one_session_per_day")]
+
+    def __str__(self):
+        return f"{self.package}, {self.day}"
 
 
 class Expense(GymOwned):

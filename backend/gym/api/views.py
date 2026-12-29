@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.db import connection
 from django.db import transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, F, Q, Sum
 from django.db.models.functions import TruncMonth
 from django.http import StreamingHttpResponse
 from django.utils.decorators import method_decorator
@@ -22,7 +22,7 @@ from .. import services, stats
 from ..middleware import GymMiddleware
 from ..models import (
     Attendance, AuditLog, Batch, CheckIn, DietChart, Employee, Equipment, Expense, Leave, Member, Payment, PayrollRun,
-    Payslip, Plan, Product, Staff, StockEntry, WorkoutRoutine,
+    Payslip, PersonalTraining, Plan, Product, Staff, StockEntry, WorkoutRoutine,
 )
 from . import serializers as s
 from .permissions import COACHING, EVERYONE, FRONT_DESK, MANAGEMENT, OWNER
@@ -196,10 +196,17 @@ class MemberViewSet(GymRecords, mixins.ListModelMixin, mixins.RetrieveModelMixin
         plan = self.request.query_params.get("plan", "")
         return members.filter(plan_id=plan) if plan.isdigit() else members
 
+    @transaction.atomic
     def perform_create(self, serializer):
         gym = self.request.gym
         joined = serializer.validated_data.get("joined_on", gym.today())
-        self.log("Added", serializer.save(gym=gym, joined_on=joined))
+        first = serializer.validated_data.pop("first_payment", None)
+        member = serializer.save(gym=gym, joined_on=joined)
+        self.log("Added", member)
+        if first:
+            payment = services.record_payment(gym, member, user=self.request.user, **first)
+            services.log(self.request, "Recorded payment", f"{payment} for {member}")
+            member.refresh_from_db()
 
     @action(detail=True, methods=["post"], url_path="check-in")
     def check_in(self, request, pk=None):
@@ -233,6 +240,8 @@ class MemberViewSet(GymRecords, mixins.ListModelMixin, mixins.RetrieveModelMixin
         visits = member.check_ins.values_list("checked_in_at", flat=True)[:10]
         data = {"visits": visits, "batches": member.batches.values_list("name", flat=True)}
         if request.role in FRONT_DESK:
+            packages = member.personal_training.select_related("member", "trainer").prefetch_related("done")[:10]
+            data["personal_training"] = s.PtSerializer(packages, many=True, context={"request": request}).data
             data["payments"] = s.PaymentSerializer(member.payments.select_related("member", "recorded_by")[:10], many=True).data
         return Response(data)
 
@@ -288,6 +297,52 @@ class PaymentViewSet(GymRecords, mixins.ListModelMixin, mixins.RetrieveModelMixi
         payment = services.void_payment(self.get_object())
         self.log("Voided", payment)
         return Response(self.get_serializer(payment).data)
+
+
+class PtViewSet(GymRecords, mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin, mixins.UpdateModelMixin):
+    model, serializer_class = PersonalTraining, s.PtSerializer
+    http_method_names = ["get", "post", "patch", "head", "options"]
+    search = ("member__name", "member__phone", "trainer__name", "goal")
+    write_roles = FRONT_DESK
+
+    def get_queryset(self):
+        packages = super().get_queryset().select_related("member", "trainer").prefetch_related("done")
+        packages = packages.annotate(used=Count("done")).order_by(*self.model._meta.ordering)
+        today, wanted = self.request.gym.today(), self.request.query_params.get("status")
+        filters = {
+            "active": Q(voided_at=None, ends_on__gte=today, used__lt=F("sessions")),
+            "finished": Q(voided_at=None, used__gte=F("sessions")),
+            "expired": Q(voided_at=None, ends_on__lt=today, used__lt=F("sessions")),
+            "cancelled": Q(voided_at__isnull=False),
+        }
+        return packages.filter(filters[wanted]) if wanted in filters else packages
+
+    def perform_create(self, serializer):
+        serializer.instance = services.record_personal_training(self.request.gym, user=self.request.user, **serializer.validated_data)
+        self.log("Added", serializer.instance)
+
+    def reply(self, verb):
+        package = self.get_object()
+        self.log(verb, package)
+        return Response(self.get_serializer(package).data)
+
+    @action(detail=True, methods=["post"], write_roles=EVERYONE)
+    def session(self, request, pk=None):
+        services.mark_session(self.get_object())
+        return self.reply("Marked a session of")
+
+    @action(detail=True, methods=["post"], url_path="undo-session")
+    def undo_session(self, request, pk=None):
+        last = self.get_object().done.last()
+        if not last:
+            raise ValidationError("No sessions are marked yet.")
+        last.delete()
+        return self.reply("Removed the last session of")
+
+    @action(detail=True, methods=["post"], write_roles=MANAGEMENT)
+    def cancel(self, request, pk=None):
+        services.cancel_personal_training(self.get_object())
+        return self.reply("Cancelled")
 
 
 class ExpenseViewSet(FullRecords):
@@ -612,16 +667,23 @@ class ReportView(APIView):
             return dict(records.annotate(m=TruncMonth(field)).values_list("m").annotate(total=Sum("amount")))
 
         sales = stats.sales(gym).filter(day__range=period).order_by()
-        income, sold, spent = by_month(payments, "paid_on"), by_month(sales, "day"), by_month(expenses, "spent_on")
-        methods = {row["label"]: row["total"] for row in split(payments, "method", Payment.Method.choices)}
-        for row in split(sales, "method", Payment.Method.choices):
-            methods[row["label"]] = methods.get(row["label"], 0) + row["total"]
+        coached = stats.training_sales(gym).filter(paid_on__range=period).order_by()
+        spent, income, methods = by_month(expenses, "spent_on"), {}, {}
+        sources = split(payments, "member__plan__tier", Plan.Tier.choices)
+        for label, records, field in ((None, payments, "paid_on"), ("Personal training", coached, "paid_on"), ("Product sales", sales, "day")):
+            months = by_month(records, field)
+            for month, total in months.items():
+                income[month] = income.get(month, 0) + total
+            for row in split(records, "method", Payment.Method.choices):
+                methods[row["label"]] = methods.get(row["label"], 0) + row["total"]
+            if label and months:
+                sources.append({"label": label, "total": sum(months.values())})
         return Response({
             "from": period[0], "to": period[1],
-            "income": sum(income.values()) + sum(sold.values()), "expense": sum(spent.values()),
-            "months": [{"month": m, "income": income.get(m, 0) + sold.get(m, 0), "expense": spent.get(m, 0)}
-                       for m in sorted(income.keys() | sold.keys() | spent.keys())],
-            "bySource": split(payments, "member__plan__tier", Plan.Tier.choices) + ([{"label": "Product sales", "total": sum(sold.values())}] if sold else []),
+            "income": sum(income.values()), "expense": sum(spent.values()),
+            "months": [{"month": m, "income": income.get(m, 0), "expense": spent.get(m, 0)}
+                       for m in sorted(income.keys() | spent.keys())],
+            "bySource": sources,
             "byMethod": [{"label": label, "total": total} for label, total in methods.items()],
             "byCategory": split(expenses, "category", Expense.Category.choices),
             "joined": gym.members.filter(joined_on__range=period).count(),
@@ -647,13 +709,16 @@ class ExportView(APIView):
     def get(self, request, kind):
         gym = request.gym
         if kind == "members":
-            fields = ["name", "email", "phone", "plan__tier", "joined_on", "left_on", "paid_until"]
+            fields = ["name", "email", "phone", "gender", "date_of_birth", "address", "emergency_name", "emergency_phone", "plan__tier", "joined_on", "left_on", "paid_until"]
             records = gym.members.all()
         else:
             period = report_period(request)
             if kind == "payments":
                 fields = ["invoice_number", "paid_on", "member__name", "amount", "method", "months", "period_start", "period_end", "voided_at"]
                 records = gym.payments.filter(paid_on__range=period)
+            elif kind == "pt":
+                fields = ["receipt_number", "paid_on", "member__name", "trainer__name", "sessions", "starts_on", "ends_on", "amount", "method", "voided_at"]
+                records = gym.personaltrainings.filter(paid_on__range=period)
             elif kind == "sales":
                 fields = ["day", "product__name", "quantity", "amount", "method", "voided_at"]
                 records = StockEntry.objects.filter(gym=gym, kind=StockEntry.Kind.SALE, day__range=period)

@@ -5,7 +5,7 @@ from django.core.management import CommandError, call_command
 from django.db.models import Sum
 from django.test import TestCase
 
-from gym.models import Batch, Gym, Product, StockEntry
+from gym.models import Batch, Gym, PersonalTraining, Product, StockEntry
 from gym.tests.helpers import make_gym, make_staff
 
 
@@ -20,7 +20,9 @@ class DemoDashboardTests(TestCase):
         self.client.force_login(self.owner)
 
     def sold(self):
-        return float(StockEntry.objects.filter(kind="sale").aggregate(t=Sum("amount"))["t"])
+        # Sales and personal training of the demo's December.
+        sales = StockEntry.objects.filter(kind="sale").aggregate(t=Sum("amount"))["t"]
+        return float(sales + PersonalTraining.objects.aggregate(t=Sum("amount"))["t"])
 
     def dashboard(self):
         return self.client.get("/api/dashboard/").json()

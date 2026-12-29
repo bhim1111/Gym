@@ -96,7 +96,7 @@ class RoleTests(ApiCase):
             "expenses/": "owner manager", "report/": "owner manager", "export/payments/": "owner manager",
             "audit/": "owner manager", "staff/": "owner", "employees/": "owner manager", "attendance/": "owner manager",
             "leave/": "owner manager", "payroll/": "owner manager", "payslips/": "owner manager", "export/payroll/": "owner manager",
-            "products/": "owner manager reception", "stock/": "owner manager reception", "trainers/": "owner manager reception trainer",
+            "products/": "owner manager reception", "stock/": "owner manager reception", "trainers/": "owner manager reception trainer", "pt/": "owner manager reception trainer",
         }
         for path, roles in allowed.items():
             for role in self.users:

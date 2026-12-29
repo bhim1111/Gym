@@ -6,7 +6,7 @@ import { Form } from '../ui/Form.jsx'
 import { Modal } from '../ui/Modal.jsx'
 
 export const METHODS = [['cash', 'Cash'], ['card', 'Card'], ['bank', 'Bank transfer'], ['wallet', 'Mobile wallet']]
-const MONTHS = [[1, '1 month'], [3, '3 months'], [6, '6 months'], [12, '12 months']]
+export const MONTHS = [[1, '1 month'], [3, '3 months'], [6, '6 months'], [12, '12 months']]
 
 export function PaymentForm({ member, onClose, onDone }) {
   const { money } = useSession()

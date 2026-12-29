@@ -12,6 +12,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.core.validators import validate_email
 from django.db import transaction
 
+from gym.management.commands import seed_demo
 from gym.models import Gym, Staff
 
 User = get_user_model()
@@ -29,6 +30,9 @@ class Command(BaseCommand):
             return
         if not Gym.objects.exists():
             call_command("seed_demo", stdout=self.stdout)
+        demo = Gym.objects.filter(demo_date__isnull=False).first()
+        if demo and not demo.personaltrainings.exists():  # a demo made before personal training existed
+            seed_demo.Command().add_personal_training(demo)
         if User.objects.exists():
             self.stdout.write("A login already exists, so none was added.")
             return

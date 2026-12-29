@@ -9,7 +9,8 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from .models import (
-    Attendance, AuditLog, Batch, CheckIn, Expense, Gym, Leave, Member, Payment, PayrollRun, Payslip, Product, StockEntry, add_months,
+    Attendance, AuditLog, Batch, CheckIn, Expense, Gym, Leave, Member, Payment, PayrollRun, Payslip,
+    PersonalTraining, Product, StockEntry, TrainingSession, add_months,
 )
 
 
@@ -37,6 +38,45 @@ def record_payment(gym, member, user=None, months=1, amount=None, method=Payment
     gym.next_invoice += 1
     gym.save(update_fields=["next_invoice"])
     return payment
+
+
+@transaction.atomic
+def record_personal_training(gym, member, user=None, **details):
+    gym = Gym.objects.select_for_update().get(pk=gym.pk)
+    if member.left_on:
+        raise ValidationError({"member": "This membership has ended. Reactivate it first."})
+    package = PersonalTraining.objects.create(
+        gym=gym, member=member, recorded_by=user, receipt_number=gym.next_invoice, paid_on=gym.today(), **details)
+    gym.next_invoice += 1
+    gym.save(update_fields=["next_invoice"])
+    return package
+
+
+@transaction.atomic
+def mark_session(package):
+    package = PersonalTraining.objects.select_for_update().get(pk=package.pk)
+    today = package.gym.today()
+    if package.voided_at:
+        raise ValidationError("This package is cancelled.")
+    if not package.starts_on <= today <= package.ends_on:
+        raise ValidationError("Today is outside this package's dates.")
+    if package.done.count() >= package.sessions:
+        raise ValidationError("All sessions in this package are used.")
+    if package.done.filter(day=today).exists():
+        raise ValidationError("Today's session is already marked.")
+    return TrainingSession.objects.create(package=package, day=today)
+
+
+@transaction.atomic
+def cancel_personal_training(package):
+    package = PersonalTraining.objects.select_for_update().get(pk=package.pk)
+    if package.voided_at:
+        raise ValidationError("This package is already cancelled.")
+    if package.done.exists():
+        raise ValidationError("Some sessions are already used, so it cannot be cancelled. Edit it and bring the last day forward instead.")
+    package.voided_at = timezone.now()
+    package.save(update_fields=["voided_at"])
+    return package
 
 
 @transaction.atomic

@@ -7,8 +7,8 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from gym.models import (
-    Attendance, Batch, CheckIn, DietChart, Employee, Equipment, Expense, Gym, Leave, Member, Payment, PayrollRun, Payslip, Plan,
-    Product, Review, StockEntry, WorkoutRoutine, add_months,
+    Attendance, Batch, CheckIn, DietChart, Employee, Equipment, Expense, Gym, Leave, Member, Payment, PayrollRun, Payslip,
+    PersonalTraining, Plan, Product, Review, StockEntry, TrainingSession, WorkoutRoutine, add_months,
 )
 from gym.stats import month_end
 
@@ -38,6 +38,11 @@ EMPLOYEES = [  # name, job, speciality, monthly salary in rupees. The first six 
     ("Priya Rai", "trainer", "Zumba", 38000), ("Suman Basnet", "trainer", "Weight loss", 41000),
     ("Hari Adhikari", "manager", "", 65000), ("Rita Shah", "reception", "", 28000), ("Nabin Karki", "reception", "", 27000),
     ("Maya Tamang", "cleaner", "", 20000), ("Kiran Magar", "cleaner", "", 20000), ("Dipak Oli", "other", "Maintenance", 30000),
+]
+PERSONAL_TRAINING = [  # goal, level, time, sessions, price, started days ago, sessions done
+    ("Lose 6 kg", "beginner", "6 to 7 AM", 12, 12000, 14, 7), ("Build muscle", "intermediate", "5 to 6 PM", 24, 22000, 20, 16),
+    ("Back pain recovery", "beginner", "9 to 10 AM", 8, 9000, 9, 4), ("Marathon strength", "advanced", "6 to 7 AM", 12, 13000, 16, 12),
+    ("General fitness", "beginner", "7 to 8 PM", 12, 12000, 3, 1),
 ]
 PRODUCTS = [  # name, price, in stock, low at
     ("Protein shake", 350, 64, 20), ("Whey protein 1 kg", 4500, 12, 5), ("Water bottle", 600, 25, 10), ("Lifting gloves", 1200, 4, 5),
@@ -102,6 +107,7 @@ class Command(BaseCommand):
         self.add_check_ins(current)
         self.add_reviews(current)
         self.add_batches(current)
+        self.add_personal_training(self.gym)
         self.stdout.write(self.style.SUCCESS(f"Added {len(members):,} demo members to the gym ROWX Fitness."))
 
     def day_in(self, year, month):
@@ -204,6 +210,20 @@ class Command(BaseCommand):
                 Attendance.objects.create(gym=self.gym, employee=person, day=DEMO_DAY - timedelta(days=back), status=status)
         Leave.objects.create(gym=self.gym, employee=self.employees[2], kind="paid", starts_on=date(2027, 1, 4), ends_on=date(2027, 1, 6), reason="Family event")
         Leave.objects.create(gym=self.gym, employee=self.employees[7], kind="sick", starts_on=DEMO_DAY, ends_on=DEMO_DAY, status="approved", reason="Fever")
+
+    def add_personal_training(self, gym):
+        """Also used by prepare_demo, for a demo made before this existed."""
+        trainers = list(gym.employees.filter(job="trainer", left_on=None).order_by("id"))
+        members = gym.members.filter(left_on=None).order_by("id")
+        for n, (goal, level, at, sessions, price, ago, done) in enumerate(PERSONAL_TRAINING[:len(members)] if trainers else []):
+            start = DEMO_DAY - timedelta(days=ago)
+            package = PersonalTraining.objects.create(
+                gym=gym, member=members[n], trainer=trainers[n % len(trainers)], goal=goal, level=level, preferred_time=at, sessions=sessions,
+                amount=price, method="cash", receipt_number=gym.next_invoice, starts_on=start, ends_on=add_months(start, 1), paid_on=start,
+            )
+            gym.next_invoice += 1
+            TrainingSession.objects.bulk_create(TrainingSession(package=package, day=start + timedelta(days=d)) for d in range(done))
+        gym.save(update_fields=["next_invoice"])
 
     def add_payroll(self, month):
         total = sum(person.monthly_salary for person in self.employees)

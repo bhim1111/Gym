@@ -92,7 +92,7 @@ function Control({ field, value, set, ...rest }) {
     case 'textarea': return <textarea {...rest} rows={field.rows ?? 5} value={value} onChange={onChange} placeholder={field.placeholder} className={`${inputClass} py-2`} />
     case 'select': return (
       <select {...rest} value={value} onChange={onChange} className={inputClass}>
-        {(!field.required || value === '') && <option value="">{field.required ? 'Choose one' : 'None'}</option>}
+        {(!field.required || value === '') && <option value="">{field.blank ?? (field.required ? 'Choose one' : 'None')}</option>}
         {options.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
       </select>
     )
@@ -105,9 +105,48 @@ function Control({ field, value, set, ...rest }) {
 
 const NULLABLE = new Set(['select', 'date'])
 
+// What the form sends: an empty date or choice becomes null.
+export function toData(fields, form) {
+  const data = {}
+  for (const f of fields) {
+    const value = form[f.name]
+    if (value === '' && f.omitEmpty) continue
+    data[f.name] = value === '' && NULLABLE.has(f.type) && !f.blank ? null : value
+  }
+  return data
+}
+
+export function Fields({ fields, form, errors, set }) {
+  const id = useId()
+  return (
+    <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+      {fields.map((f) => {
+        const problem = errors?.[f.name]
+        const key = `${id}-${f.name}`
+        return (
+          <div key={f.name} className={f.full ? 'sm:col-span-2' : ''}>
+            <label id={`${key}-label`} htmlFor={key} className="mb-1.5 block text-sm font-semibold">
+              {f.label}{!f.required && !f.blank && <span className="font-normal text-muted"> (optional)</span>}
+            </label>
+            <Control
+              field={f}
+              value={form[f.name]}
+              set={(value, record) => set(f.name, value, record)}
+              id={key}
+              aria-labelledby={f.type === 'days' ? `${key}-label` : undefined}
+              aria-invalid={problem ? true : undefined}
+              aria-describedby={problem || f.help ? `${key}-note` : undefined}
+            />
+            {(problem || f.help) && <p id={`${key}-note`} className={`mt-1.5 text-sm ${problem ? 'text-chart-pink' : 'text-muted'}`}>{problem ?? f.help}</p>}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 // Draws a form from a list of field descriptions and shows Django's messages beside each field.
 export function Form({ fields, values, onSubmit, onCancel, submitLabel = 'Save', onField }) {
-  const id = useId()
   const [form, setForm] = useState(() => Object.fromEntries(fields.map((f) => [f.name, values?.[f.name] ?? f.value ?? ''])))
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -116,47 +155,17 @@ export function Form({ fields, values, onSubmit, onCancel, submitLabel = 'Save',
     e.preventDefault()
     setBusy(true)
     setError(null)
-    const data = {}
-    for (const f of fields) {
-      const value = form[f.name]
-      if (value === '' && f.omitEmpty) continue
-      data[f.name] = value === '' && NULLABLE.has(f.type) ? null : value
-    }
     try {
-      await onSubmit(data)
+      await onSubmit(toData(fields, form))
     } catch (failure) {
       setError(failure)
-      setBusy(false)
-      return
     }
     setBusy(false)
   }
 
   return (
     <form onSubmit={submit} noValidate>
-      <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
-        {fields.map((f) => {
-          const problem = error?.fields?.[f.name]
-          const key = `${id}-${f.name}`
-          return (
-            <div key={f.name} className={f.full ? 'sm:col-span-2' : ''}>
-              <label id={`${key}-label`} htmlFor={key} className="mb-1.5 block text-sm font-semibold">
-                {f.label}{!f.required && <span className="font-normal text-muted"> (optional)</span>}
-              </label>
-              <Control
-                field={f}
-                value={form[f.name]}
-                set={(value, record) => setForm((old) => ({ ...old, [f.name]: value, ...onField?.(f.name, value, record, old) }))}
-                id={key}
-                aria-labelledby={f.type === 'days' ? `${key}-label` : undefined}
-                aria-invalid={problem ? true : undefined}
-                aria-describedby={problem || f.help ? `${key}-note` : undefined}
-              />
-              {(problem || f.help) && <p id={`${key}-note`} className={`mt-1.5 text-sm ${problem ? 'text-chart-pink' : 'text-muted'}`}>{problem ?? f.help}</p>}
-            </div>
-          )
-        })}
-      </div>
+      <Fields fields={fields} form={form} errors={error?.fields} set={(name, value, record) => setForm((old) => ({ ...old, [name]: value, ...onField?.(name, value, record, old) }))} />
       <div className="mt-5"><ErrorNote>{error?.message}</ErrorNote></div>
       <div className="mt-5 flex flex-wrap justify-end gap-3">
         {onCancel && <Button quiet onClick={onCancel}>Cancel</Button>}

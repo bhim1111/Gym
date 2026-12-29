@@ -4,9 +4,9 @@ from rest_framework.routers import SimpleRouter
 from . import views
 
 router = SimpleRouter()
-SAME = {"staff", "audit", "leave", "payroll", "stock", "equipment"}  # no plural
+SAME = {"staff", "audit", "leave", "payroll", "stock", "equipment", "pt"}  # no plural
 for name in ["plan", "trainer", "workout", "diet", "member", "batch", "payment", "expense", "staff", "audit",
-             "employee", "leave", "payroll", "payslip", "product", "stock", "equipment"]:
+             "employee", "leave", "payroll", "payslip", "product", "stock", "equipment", "pt"]:
     viewset = getattr(views, f"{name.title()}ViewSet")
     router.register("batches" if name == "batch" else name if name in SAME else f"{name}s", viewset, basename=name)
 
@@ -21,6 +21,6 @@ urlpatterns = [
     path("attendance/", views.AttendanceView.as_view(), name="attendance"),
     path("report/", views.ReportView.as_view(), name="report"),
     path("health/", views.HealthView.as_view(), name="health"),
-    re_path(r"^export/(?P<kind>members|payments|expenses|sales|payroll)/$", views.ExportView.as_view(), name="export"),
+    re_path(r"^export/(?P<kind>members|payments|expenses|sales|payroll|pt)/$", views.ExportView.as_view(), name="export"),
     *router.urls,
 ]

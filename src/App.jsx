@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, Info } from 'lucide-react'
+import { ArrowLeft, CreditCard, Dumbbell, Info, UserPlus } from 'lucide-react'
 import { DashboardProvider, useDashboard, useDashboardData } from './data/DashboardData.jsx'
 import { isSample, SessionProvider, useSession } from './data/Session.jsx'
 import { navItems } from './data/mockData.js'
@@ -25,14 +25,34 @@ import { TrainingPage } from './components/pages/TrainingPage.jsx'
 
 const split = 'grid gap-6 xl:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]'
 
+const QUICK = [
+  { label: 'New membership', icon: UserPlus, page: 'Members', params: { action: 'add' } },
+  { label: 'Take payment', icon: CreditCard, page: 'Billing', params: { action: 'pay' } },
+  { label: 'New personal training', icon: Dumbbell, page: 'Training', params: { tab: 'Personal training', action: 'add' } },
+]
+
+function QuickActions({ navigate }) {
+  return (
+    <nav aria-label="Quick actions" className="grid gap-3 sm:grid-cols-3 md:gap-6">
+      {QUICK.map(({ label, icon: Icon, page, params }) => (
+        <button key={label} type="button" onClick={() => navigate(page, params)} className="flex min-h-14 items-center gap-3 rounded-card border border-line bg-card px-4 text-left text-sm font-bold transition-colors hover:border-accent hover:bg-raised">
+          <Icon size={20} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-accent" />{label}
+        </button>
+      ))}
+    </nav>
+  )
+}
+
 function Dashboard({ navigate }) {
   const { kpis, finance } = useDashboard()
+  const { is, readOnly } = useSession()
   return (
     <div className="space-y-6">
       <div className={split}>
         <HeroBanner navigate={navigate} />
         <MemberActivity />
       </div>
+      {is('owner', 'manager', 'reception') && !readOnly && !isSample && <QuickActions navigate={navigate} />}
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
         {kpis.map((kpi, i) => (
           <KpiCard key={kpi.title} {...kpi} className={i === 2 ? 'md:col-span-2 lg:col-span-1' : ''} />

@@ -65,6 +65,10 @@ def sales(gym):
     return StockEntry.objects.filter(gym=gym, kind=StockEntry.Kind.SALE, voided_at=None)
 
 
+def training_sales(gym):
+    return gym.personaltrainings.filter(voided_at=None)
+
+
 def low_stock(gym):
     return gym.products.filter(is_active=True, quantity__lte=F("low_stock_at"))
 
@@ -81,6 +85,7 @@ def dashboard_data(gym, with_finance=True):
 
     income = monthly_totals(gym.payments.filter(voided_at=None), "paid_on", year, today)
     sold = monthly_totals(sales(gym), "day", year, today)
+    coached = monthly_totals(training_sales(gym), "paid_on", year, today)
     expense = monthly_totals(gym.expenses, "spent_on", year, today)
     membership, finance = [], []
     for month, name in enumerate(MONTHS, start=1):
@@ -89,7 +94,7 @@ def dashboard_data(gym, with_finance=True):
             finance.append({"month": name})
             continue
         membership.append({"month": name, **members_on(gym, min(month_end(year, month), today))})
-        finance.append({"month": name, "income": income.get(month, 0) + sold.get(month, 0), "expense": expense.get(month, 0)})
+        finance.append({"month": name, "income": income.get(month, 0) + sold.get(month, 0) + coached.get(month, 0), "expense": expense.get(month, 0)})
 
     ratings = dict(
         Review.objects.filter(member__gym=gym, created_on__year=year, created_on__lte=today).order_by().values_list("stars").annotate(n=Count("id"))

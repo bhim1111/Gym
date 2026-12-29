@@ -56,9 +56,9 @@ export function ReportsPage() {
     <>
       <PageTitle title="Reports" text={data ? `${day(data.from)} to ${day(data.to)}` : 'Income, costs and activity.'}>
         <div className="flex flex-wrap gap-3">
-          {['payments', 'sales', 'expenses', 'payroll'].map((kind) => (
+          {[['payments', 'payments'], ['pt', 'PT'], ['sales', 'sales'], ['expenses', 'expenses'], ['payroll', 'payroll']].map(([kind, label]) => (
             <a key={kind} href={`/api/export/${kind}/?${query(period)}`} download className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line px-5 text-sm font-bold transition-colors hover:bg-raised">
-              <Download size={18} strokeWidth={1.75} aria-hidden="true" />Export {kind}
+              <Download size={18} strokeWidth={1.75} aria-hidden="true" />Export {label}
             </a>
           ))}
         </div>

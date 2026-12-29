@@ -5,7 +5,8 @@ Gyms do their daily work in the app itself, which also checks roles and logs cha
 from django.contrib import admin
 
 from .models import (
-    AuditLog, Batch, CheckIn, DietChart, Employee, Equipment, Expense, Gym, Member, Payment, PayrollRun, Payslip, Plan, Product,
+    AuditLog, Batch, CheckIn, DietChart, Employee, Equipment, Expense, Gym, Member, Payment, PayrollRun, Payslip,
+    PersonalTraining, Plan, Product,
     Review, Staff, StockEntry, WorkoutRoutine,
 )
 
@@ -55,7 +56,7 @@ class PaymentAdmin(ReadOnlyAdmin):
     search_fields = ["member__name"]
 
 
-@admin.register(Expense, PayrollRun, Payslip, StockEntry)
+@admin.register(Expense, PayrollRun, Payslip, PersonalTraining, StockEntry)
 class MoneyRecordAdmin(ReadOnlyAdmin):
     list_display = ["__str__", "gym"]
     list_filter = ["gym"]

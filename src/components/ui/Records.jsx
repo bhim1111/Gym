@@ -27,12 +27,13 @@ export function PageTitle({ title, text, children }) {
 
 /* One searchable, paged list with add, edit and delete dialogs.
    columns: { label, render(record) }, the first names the record. fields: see Form.
-   locked(record): true hides edit and delete, 'edit' hides only edit. */
-export function Records({ path, noun, columns, fields, filters = [], initial = {}, searchable = true, canWrite, canDelete, notify, actions, addLabel, onSave, refreshKey, locked }) {
+   locked(record): true hides edit and delete, 'edit' hides only edit.
+   form({ record, onClose, onSaved }) replaces the built-in dialog. tools: extra buttons beside Add. startOpen: begin with the add dialog. */
+export function Records({ path, noun, columns, fields, filters = [], initial = {}, searchable = true, canWrite, canDelete, notify, actions, addLabel, onSave, refreshKey, locked, form, tools, startOpen }) {
   const [params, setParams] = useState({ search: '', ...initial, page: 1 })
   const [state, setState] = useState({})
   const [tick, setTick] = useState(0)
-  const [dialog, setDialog] = useState(null)
+  const [dialog, setDialog] = useState(startOpen && canWrite ? { kind: 'form' } : null)
   const reload = useCallback(() => setTick((n) => n + 1), [])
 
   useEffect(() => {
@@ -88,9 +89,10 @@ export function Records({ path, noun, columns, fields, filters = [], initial = {
         {filters.map((f) => (
           <Select key={f.name} label={f.label} value={params[f.name] ?? ''} onChange={(v) => change({ [f.name]: v })} options={[{ key: '', label: f.all }, ...f.options.map(([key, label]) => ({ key, label }))]} />
         ))}
-        {canWrite !== false && fields && addLabel && (
-          <Button className="sm:ml-auto" onClick={() => setDialog({ kind: 'form' })}><Plus size={18} strokeWidth={2} aria-hidden="true" />{addLabel}</Button>
-        )}
+        <div className="flex flex-wrap gap-3 sm:ml-auto">
+          {tools}
+          {canWrite !== false && (fields || form) && addLabel && <Button onClick={() => setDialog({ kind: 'form' })}><Plus size={18} strokeWidth={2} aria-hidden="true" />{addLabel}</Button>}
+        </div>
       </div>
 
       <ErrorNote>{error}</ErrorNote>
@@ -146,7 +148,8 @@ export function Records({ path, noun, columns, fields, filters = [], initial = {
         </>
       )}
 
-      {dialog?.kind === 'form' && (
+      {dialog?.kind === 'form' && form?.({ record: dialog.record, onClose: () => setDialog(null), onSaved: reload })}
+      {dialog?.kind === 'form' && !form && (
         <Modal title={dialog.record ? `Edit ${columns[0].text(dialog.record)}` : addLabel} onClose={() => setDialog(null)}>
           <Form fields={typeof fields === 'function' ? fields(dialog.record) : fields} values={dialog.record} onSubmit={save} onCancel={() => setDialog(null)} submitLabel={dialog.record ? 'Save changes' : addLabel} />
         </Modal>

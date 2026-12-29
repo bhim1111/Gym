@@ -8,7 +8,7 @@ from rest_framework import serializers
 
 from ..models import (
     AuditLog, Batch, DietChart, Employee, Equipment, Expense, Gym, Leave, Member, Payment, PayrollRun, Payslip,
-    Plan, Product, Staff, StockEntry, WorkoutRoutine,
+    PersonalTraining, Plan, Product, Staff, StockEntry, WorkoutRoutine,
 )
 
 User = get_user_model()
@@ -78,6 +78,12 @@ class DietSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "goal", "daily_calories", "meals", "member_count"]
 
 
+class FirstPaymentSerializer(serializers.Serializer):
+    months = serializers.IntegerField(min_value=1, max_value=24)
+    amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=0, required=False)
+    method = serializers.ChoiceField(Payment.Method.choices)
+
+
 class MemberSerializer(serializers.ModelSerializer):
     plan = own(Plan)
     workout = own(WorkoutRoutine, required=False, allow_null=True)
@@ -86,10 +92,13 @@ class MemberSerializer(serializers.ModelSerializer):
     plan_name = serializers.CharField(source="plan.get_tier_display", read_only=True)
     monthly_price = serializers.DecimalField(source="plan.monthly_price", max_digits=12, decimal_places=2, read_only=True)
     status = serializers.SerializerMethodField()
+    # Only when joining. Later payments are made under payments.
+    first_payment = FirstPaymentSerializer(write_only=True, required=False, allow_null=True)
 
     class Meta:
         model = Member
-        fields = ["id", "name", "email", "phone", "plan", "plan_name", "monthly_price", "joined_on", "left_on",
+        fields = ["id", "name", "email", "phone", "gender", "date_of_birth", "address", "emergency_name", "emergency_phone",
+                  "goal", "health_notes", "first_payment", "plan", "plan_name", "monthly_price", "joined_on", "left_on",
                   "paid_until", "workout", "diet", "notes", "status"]
         read_only_fields = ["left_on", "paid_until"]
 
@@ -109,6 +118,16 @@ class MemberSerializer(serializers.ModelSerializer):
         if email and same.exists():
             raise serializers.ValidationError("Another member already uses this email.")
         return email
+
+    def validate(self, data):
+        if self.instance:
+            data.pop("first_payment", None)
+        return data
+
+    def validate_date_of_birth(self, day):
+        if day and not self.context["request"].gym.today().year - 110 <= day.year <= self.context["request"].gym.today().year - 3:
+            raise serializers.ValidationError("Check the year of birth.")
+        return day
 
     def validate_joined_on(self, day):
         if day > self.context["request"].gym.today():
@@ -152,6 +171,53 @@ class PaymentSerializer(serializers.ModelSerializer):
     def get_recorded_by(self, payment):
         user = payment.recorded_by
         return (user.get_full_name() or user.username) if user else ""
+
+
+class PtSerializer(serializers.ModelSerializer):
+    FIXED = ["member", "sessions", "starts_on", "amount", "method"]  # agreed and paid for, so not changed later
+
+    member = own(Member)
+    trainer = own(Employee)
+    member_name = serializers.CharField(source="member.name", read_only=True)
+    member_phone = serializers.CharField(source="member.phone", read_only=True)
+    member_health = serializers.CharField(source="member.health_notes", read_only=True)
+    trainer_name = serializers.CharField(source="trainer.name", read_only=True)
+    session_days = serializers.SerializerMethodField()
+    status = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PersonalTraining
+        fields = ["id", "receipt_number", "member", "member_name", "member_phone", "member_health", "trainer", "trainer_name", "goal",
+                  "level", "preferred_time", "sessions", "session_days", "starts_on", "ends_on", "amount", "method", "paid_on", "note", "status"]
+        read_only_fields = ["receipt_number", "paid_on"]
+
+    def get_session_days(self, package):
+        return [done.day for done in package.done.all()]
+
+    def get_status(self, package):
+        if package.voided_at:
+            return "cancelled"
+        if len(package.done.all()) >= package.sessions:
+            return "finished"
+        return "expired" if package.ends_on < self.context["request"].gym.today() else "active"
+
+    def to_representation(self, package):
+        data = super().to_representation(package)
+        if self.context["request"].role == Staff.Role.TRAINER:  # trainers do not see money
+            del data["amount"], data["method"]
+        return data
+
+    def validate(self, data):
+        if self.instance:
+            for name in self.FIXED:
+                data.pop(name, None)
+        starts = data.get("starts_on", getattr(self.instance, "starts_on", None))
+        if data.get("ends_on", starts) < starts:
+            raise serializers.ValidationError({"ends_on": "The last day cannot be before the first day."})
+        trainer = data.get("trainer")
+        if trainer and trainer.left_on and trainer.left_on < self.context["request"].gym.today():
+            raise serializers.ValidationError({"trainer": "This person no longer works here."})
+        return data
 
 
 class ExpenseSerializer(serializers.ModelSerializer):

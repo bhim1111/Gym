@@ -5,6 +5,7 @@ import { api } from '../../lib/api.js'
 import { number } from '../../lib/format.js'
 import { daysText, MemberPicker } from '../ui/Form.jsx'
 import { ErrorNote, Modal } from '../ui/Modal.jsx'
+import { PersonalTraining } from './PersonalTraining.jsx'
 import { column, PageTitle, Records, RowButton } from '../ui/Records.jsx'
 import { Tabs } from '../ui/Tabs.jsx'
 
@@ -123,16 +124,17 @@ function Batches({ notify }) {
   )
 }
 
-const SECTIONS = { Batches, Workouts, Diets }
+const SECTIONS = { Batches, 'Personal training': PersonalTraining, Workouts, Diets }
 
 export function TrainingPage({ notify, params }) {
   const [tab, setTab] = useState(params.tab ?? 'Batches')
+  const [start, setStart] = useState(params) // used once, so coming back to a tab opens nothing
   const Section = SECTIONS[tab]
   return (
     <>
-      <PageTitle title="Training" text="Classes, workout routines and diet charts." />
-      <Tabs label="Training section" tabs={Object.keys(SECTIONS)} value={tab} onChange={setTab} />
-      <Section notify={notify} />
+      <PageTitle title="Training" text="Classes, personal training, workouts and diets." />
+      <Tabs label="Training section" tabs={Object.keys(SECTIONS)} value={tab} onChange={(t) => { setTab(t); setStart({}) }} />
+      <Section notify={notify} params={start} />
     </>
   )
 }

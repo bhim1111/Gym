@@ -12,11 +12,11 @@ import { METHODS, PaymentForm } from './PaymentForm.jsx'
 export const CATEGORIES = [['payroll', 'Payroll'], ['rent', 'Rent'], ['upkeep', 'Upkeep'], ['stock', 'Stock'], ['other', 'Other']]
 const label = (options, key) => options.find(([k]) => k === key)?.[1] ?? key
 
-export function BillingPage({ notify }) {
+export function BillingPage({ notify, params }) {
   const { is, readOnly, money, today } = useSession()
   const manager = is('owner', 'manager')
   const [tab, setTab] = useState('Payments')
-  const [dialog, setDialog] = useState(null)
+  const [dialog, setDialog] = useState(params.action === 'pay' && !readOnly ? { kind: 'pay' } : null)
   const [changes, setChanges] = useState(0)
   const close = () => setDialog(null)
   const done = (text) => { close(); notify(text); setChanges((n) => n + 1) }
